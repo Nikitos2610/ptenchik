@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Учебный Тамagotchi</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        :root {
+            --bg: #f0f8ff;
+            --card: rgba(255, 255, 255, 0.85);
+            --text: #1a1a1a;
+            --accent: #4361ee;
+            --success: #06d6a0;
+            --warning: #ff6b6b;
+            --shadow: 0 8px 32px rgba(0,0,0,0.1);
+        }
+        * { box-sizing: border-box; }
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 20px;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s;
+        }
+        #app {
+            width: 100%;
+            max-width: 400px;
+            background: var(--card);
+            border-radius: 24px;
+            padding: 32px 24px;
+            box-shadow: var(--shadow);
+            backdrop-filter: blur(12px);
+            text-align: center;
+        }
+        #pet {
+            font-size: 110px;
+            margin: 16px 0;
+            animation: float 2s infinite ease-in-out;
+            filter: drop-shadow(0 4px 8px rgba(0,0,0,0.2));
+        }
+        @keyframes float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-12px); }
+        }
+        h1 { font-size: 22px; margin: 0 0 8px; color: var(--accent); }
+        .stats {
+            display: flex;
+            justify-content: space-around;
+            margin: 20px 0;
+            font-weight: 600;
+        }
+        .stat {
+            text-align: center;
+        }
+        .bar {
+            height: 8px;
+            background: #e0e0e0;
+            border-radius: 4px;
+            margin-top: 4px;
+            overflow: hidden;
+        }
+        .fill {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #4361ee, #7209b7);
+            border-radius: 4px;
+            transition: width 0.6s ease;
+        }
+        button {
+            width: 100%;
+            padding: 14px;
+            margin: 8px 0;
+            border: none;
+            border-radius: 16px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+        #feed-btn { background: linear-gradient(135deg, #06d6a0, #1b9aaa); color: white; }
+        #revive-btn { background: linear-gradient(135deg, #ff6b6b, #f94144); color: white; display: none; }
+        #share-btn { background: #4361ee; color: white; }
+        button:active { transform: scale(0.98); }
+        #task {
+            margin-top: 20px;
+            padding: 16px;
+            background: rgba(67, 97, 238, 0.1);
+            border-radius: 16px;
+            display: none;
+        }
+        input {
+            width: 100%;
+            padding: 12px;
+            margin: 12px 0;
+            border: 2px solid #ddd;
+            border-radius: 12px;
+            font-size: 16px;
+            transition: border 0.3s;
+        }
+        input:focus { border-color: var(--accent); outline: none; }
+        .hidden { display: none !important; }
+        .pulse { animation: pulse 0.6s; }
+        @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.1); } 100% { transform: scale(1); } }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <h1 id="greeting">Привет!</h1>
+        <div id="pet">🐥</div>
+        <div class="stats">
+            <div class="stat">
+                <div>Голод</div>
+                <div class="bar"><div id="hunger-bar" class="fill"></div></div>
+            </div>
+            <div class="stat">
+                <div>Счастье</div>
+                <div class="bar"><div id="happy-bar" class="fill"></div></div>
+            </div>
+            <div class="stat">
+                <div>Уровень <span id="level">1</span></div>
+            </div>
+        </div>
+
+        <button id="feed-btn">Накормить знаниями!</button>
+        <button id="revive-btn">Возродить пета</button>
+
+        <div id="task">
+            <p><strong>Задача:</strong> <span id="question"></span></p>
+            <input id="answer" placeholder="Твой ответ..." autocomplete="off">
+            <button id="submit" style="background:#4361ee;color:white;">Ответить</button>
+        </div>
+
+        <button id="share-btn">Поделиться с друзьями</button>
+    </div>
+
+    <script>
+        // === ПРОВЕРКА: РАБОТАЕТ ЛИ В TELEGRAM? ===
+        if (typeof Telegram === 'undefined' || !Telegram.WebApp) {
+            document.body.innerHTML = `<div style="padding:20px;text-align:center;">
+                <h2>Ошибка запуска</h2>
+                <p>Открой это приложение <strong>внутри Telegram</strong> через бота!</p>
+                <p><small>Или используй <a href="https://web.telegram.org" target="_blank">Telegram Web</a></small></p>
+            </div>`;
+            throw new Error("Not in Telegram");
+        }
+
+        const WebApp = Telegram.WebApp;
+        WebApp.ready();
+        WebApp.expand();
+
+        // Тема Telegram
+        const tp = WebApp.themeParams;
+        if (tp) {
+            document.documentElement.style.setProperty('--bg', tp.bg_color || '#f0f8ff');
+            document.documentElement.style.setProperty('--text', tp.text_color || '#1a1a1a');
+            document.documentElement.style.setProperty('--accent', tp.link_color || '#4361ee');
+        }
+
+        // Пользователь
+        const user = WebApp.initDataUnsafe.user;
+        if (user) {
+            document.getElementById('greeting').innerText = `Привет, ${user.first_name}!`;
+        }
+
+        // === ДАННЫЕ ===
+        const questions = [
+            {q:"2x + 3 = 7, x=?",a:"2"},
+            {q:"Площадь квадрата со стороной 4?",a:"16"},
+            {q:"Столица России?",a:"москва"},
+            {q:"Автор 'Евгения Онегина'?",a:"пушкин"},
+            {q:"Год начала ВМВ?",a:"1939"},
+            {q:"Орган дыхания рыб?",a:"жабры"},
+            {q:"Единица силы?",a:"ньютон"},
+            {q:"Самая высокая гора?",a:"эверест"},
+            {q:"Формула воды?",a:"h2o"},
+            {q:"5 + 7 × 2 = ?",a:"19"}
+        ];
+
+        const petEmojis = ['🐥','🦊','🦉','🤖','🧠','🏆','🌟'];
+        const quotes = ['Гениально!','Молодец!','Супер!','Ты умница!'];
+
+        // === СОСТОЯНИЕ ===
+        let state = { level:1, hunger:50, happiness:50, lastVisit: Date.now() };
+        let currentQ = null;
+
+        // Загрузка
+        WebApp.CloudStorage.getItem('petState', (err, data) => {
+            if (!err && data) state = JSON.parse(data);
+            update();
+        });
+
+        function update() {
+            const now = Date.now();
+            const days = Math.floor((now - state.lastVisit) / 86400000);
+            if (days > 0) {
+                state.hunger = Math.min(100, state.hunger + days * 20);
+                state.happiness = Math.max(0, state.happiness - days * 15);
+            }
+
+            document.getElementById('level').innerText = state.level;
+            document.getElementById('hunger-bar').style.width = state.hunger + '%';
+            document.getElementById('happy-bar').style.width = state.happiness + '%';
+
+            const pet = document.getElementById('pet');
+            pet.innerText = (state.hunger >= 100 || state.happiness <= 0) ? '😢' : petEmojis[Math.min(state.level-1, petEmojis.length-1)];
+
+            const sad = state.hunger >= 100 || state.happiness <= 0;
+            document.getElementById('feed-btn').classList.toggle('hidden', sad);
+            document.getElementById('revive-btn').classList.toggle('hidden', !sad);
+            document.getElementById('share-btn').classList.toggle('hidden', sad);
+        }
+
+        // === КНОПКИ ===
+        document.getElementById('feed-btn').onclick = () => {
+            currentQ = questions[Math.floor(Math.random() * questions.length)];
+            document.getElementById('question').innerText = currentQ.q;
+            document.getElementById('task').classList.remove('hidden');
+            document.getElementById('answer').focus();
+        };
+
+        document.getElementById('submit').onclick = () => {
+            const ans = document.getElementById('answer').value.trim().toLowerCase();
+            if (ans === currentQ.a.toLowerCase()) {
+                state.hunger = Math.max(0, state.hunger - 25);
+                state.happiness = Math.min(100, state.happiness + 20);
+                if (state.happiness >= 100) { state.level++; state.happiness = 70; }
+                alert(quotes[Math.floor(Math.random()*quotes.length)]);
+                document.getElementById('pet').classList.add('pulse');
+                setTimeout(() => document.getElementById('pet').classList.remove('pulse'), 600);
+            } else {
+                alert(`Неправильно! Ответ: ${currentQ.a}`);
+                state.hunger = Math.min(100, state.hunger + 10);
+            }
+            state.lastVisit = Date.now();
+            save();
+            update();
+            document.getElementById('task').classList.add('hidden');
+        };
+
+        document.getElementById('revive-btn').onclick = () => {
+            state = { level:1, hunger:50, happiness:50, lastVisit: Date.now() };
+            save();
+            update();
+            alert('Пет возрождён! Корми его знаниями каждый день!');
+        };
+
+        document.getElementById('share-btn').onclick = () => {
+            const text = `Мой учебный пет на уровне ${state.level}! Попробуй и ты!`;
+            WebApp.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(location.href)}&text=${encodeURIComponent(text)}`);
+        };
+
+        function save() {
+            WebApp.CloudStorage.setItem('petState', JSON.stringify(state));
+        }
+
+        // Авто-обновление каждые 30 сек
+        setInterval(update, 30000);
+    </script>
+</body>
+</html>
